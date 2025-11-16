@@ -1,0 +1,1327 @@
+#+TITLE: Emacs Configuration
+#+AUTHOR: Isaac Zhou
+#+PROPERTY: header-args:emacs-lisp :tangle yes :results silent
+
+* Introduction
+
+This is a modern literate Emacs configuration using org-mode. All configuration
+is contained in this single file, which is loaded by =init.el= at startup.
+
+Last updated: 2025
+
+* Performance Optimizations
+
+** Garbage Collection Threshold
+
+Increase garbage collection threshold during startup for better performance.
+
+#+begin_src emacs-lisp
+;; Set high GC threshold during startup
+(setq gc-cons-threshold most-positive-fixnum
+      gc-cons-percentage 0.6)
+
+;; Reset to reasonable value after initialization
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (setq gc-cons-threshold (* 100 1024 1024)
+                  gc-cons-percentage 0.1)))
+
+;; Collect garbage when Emacs loses focus
+(add-hook 'focus-out-hook #'garbage-collect)
+#+end_src
+
+** File Handler Alist
+
+Reduce file handler lookups during startup.
+
+#+begin_src emacs-lisp
+(defvar default-file-name-handler-alist file-name-handler-alist)
+(setq file-name-handler-alist nil)
+
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (setq file-name-handler-alist default-file-name-handler-alist)))
+#+end_src
+
+** Reduce rendering overhead
+
+#+begin_src emacs-lisp
+(setq-default bidi-display-reordering nil
+              bidi-paragraph-direction 'left-to-right
+              cursor-in-non-selected-windows nil
+              highlight-nonselected-windows nil)
+#+end_src
+
+* Package Management
+
+** Package Archives
+
+Set up MELPA and other package archives. Using HTTPS for security.
+
+#+begin_src emacs-lisp
+(require 'package)
+
+(setq package-archives
+      '(("melpa" . "https://melpa.org/packages/")
+        ("gnu" . "https://elpa.gnu.org/packages/")
+        ("nongnu" . "https://elpa.nongnu.org/nongnu/")
+        ("org" . "https://orgmode.org/elpa/")))
+
+(setq package-archive-priorities
+      '(("melpa" . 10)
+        ("gnu" . 5)
+        ("nongnu" . 5)
+        ("org" . 5)))
+
+(package-initialize)
+#+end_src
+
+** Bootstrap use-package
+
+Ensure use-package is installed for declarative package configuration.
+
+#+begin_src emacs-lisp
+(unless (package-installed-p 'use-package)
+  (package-refresh-contents)
+  (package-install 'use-package))
+
+(eval-when-compile
+  (require 'use-package))
+
+(setq use-package-always-ensure t
+      use-package-expand-minimally t
+      use-package-compute-statistics t
+      use-package-verbose nil)
+
+;; Install diminish and bind-key
+(use-package diminish)
+(use-package bind-key)
+#+end_src
+
+* UI Configuration
+
+** Disable Unnecessary UI Elements
+
+Clean interface with no distractions.
+
+#+begin_src emacs-lisp
+;; Disable startup screen and messages
+(setq inhibit-startup-message t
+      inhibit-startup-echo-area-message t
+      initial-scratch-message ""
+      initial-major-mode 'fundamental-mode)
+
+;; Disable UI elements
+(when (fboundp 'menu-bar-mode) (menu-bar-mode -1))
+(when (fboundp 'tool-bar-mode) (tool-bar-mode -1))
+(when (fboundp 'scroll-bar-mode) (scroll-bar-mode -1))
+(when (fboundp 'tooltip-mode) (tooltip-mode -1))
+(when (fboundp 'horizontal-scroll-bar-mode) (horizontal-scroll-bar-mode -1))
+
+;; Clean mode line
+(setq-default mode-line-format
+              '("%e" mode-line-front-space
+                mode-line-mule-info
+                mode-line-client
+                mode-line-modified
+                mode-line-remote
+                mode-line-frame-identification
+                mode-line-buffer-identification "   "
+                mode-line-position
+                (vc-mode vc-mode)
+                "  " mode-line-modes
+                mode-line-misc-info
+                mode-line-end-spaces))
+
+;; Disable bell
+(setq visible-bell nil
+      ring-bell-function 'ignore)
+
+;; Disable cursor blinking
+(blink-cursor-mode -1)
+
+;; Show line and column numbers
+(column-number-mode 1)
+(global-display-line-numbers-mode 1)
+(setq display-line-numbers-type 'relative)
+
+;; Disable line numbers in certain modes
+(dolist (mode '(org-mode-hook
+                term-mode-hook
+                shell-mode-hook
+                eshell-mode-hook
+                vterm-mode-hook
+                treemacs-mode-hook))
+  (add-hook mode (lambda () (display-line-numbers-mode 0))))
+
+;; Show matching parentheses
+(show-paren-mode 1)
+(setq show-paren-delay 0)
+
+;; Highlight current line
+(global-hl-line-mode 1)
+
+;; Visual line mode for better text wrapping
+(global-visual-line-mode 1)
+(diminish 'visual-line-mode)
+#+end_src
+
+** Font Configuration
+
+Modern font setup with proper fallbacks.
+
+#+begin_src emacs-lisp
+(defun iz/setup-fonts ()
+  "Set up fonts for Emacs."
+  (when (display-graphic-p)
+    ;; Default font
+    (cond
+     ((member "Fira Code" (font-family-list))
+      (set-face-attribute 'default nil :font "Fira Code" :height 140))
+     ((member "JetBrains Mono" (font-family-list))
+      (set-face-attribute 'default nil :font "JetBrains Mono" :height 140))
+     ((member "Cascadia Code" (font-family-list))
+      (set-face-attribute 'default nil :font "Cascadia Code" :height 140))
+     ((member "DejaVu Sans Mono" (font-family-list))
+      (set-face-attribute 'default nil :font "DejaVu Sans Mono" :height 140)))
+
+    ;; Enable ligatures for Fira Code
+    (when (member "Fira Code" (font-family-list))
+      (use-package ligature
+        :config
+        (ligature-set-ligatures
+         'prog-mode
+         '("|||>" "<|||" "<==>" "<!--" "####" "~~>" "***" "||=" "||>"
+           ":::" "::=" "=:=" "===" "==>" "=!=" "=>>" "=<<" "=/=" "!=="
+           "!!." ">=>" ">>=" ">>>" ">>-" ">->" "->>" "-->" "---" "-<<"
+           "<~~" "<~>" "<*>" "<||" "<|>" "<$>" "<==" "<=>" "<=<" "<->"
+           "<--" "<-<" "<<=" "<<-" "<<<" "<+>" "</>" "###" "#_(" "..<"
+           "..." "+++" "/==" "///" "_|_" "www" "&&" "^=" "~~" "~@" "~="
+           "~>" "~-" "**" "*>" "*/" "||" "|}" "|]" "|=" "|>" "|-" "{|"
+           "[|" "]#" "::" ":=" ":>" ":<" "$>" "==" "=>" "!=" "!!" ">:"
+           ">=" ">>" ">-" "-~" "-|" "->" "--" "-<" "<~" "<*" "<|" "<:"
+           "<$" "<=" "<>" "<-" "<<" "<+" "</" "#{" "#[" "#:" "#=" "#!"
+           "##" "#(" "#?" "#_" "%%" ".=" ".-" ".." ".?" "+>" "++" "?:"
+           "?=" "?." "??" ";;" "/*" "/=" "/>" "//" "__" "~~" "(*" "*)"
+           "\\\\" "://"))
+        (global-ligature-mode t)))))
+
+(add-hook 'after-init-hook #'iz/setup-fonts)
+#+end_src
+
+** Theme Configuration
+
+Modern theme setup with multiple options.
+
+#+begin_src emacs-lisp
+;; Modern themes
+(use-package doom-themes
+  :config
+  (setq doom-themes-enable-bold t
+        doom-themes-enable-italic t)
+  (load-theme 'doom-one t)
+  (doom-themes-visual-bell-config)
+  (doom-themes-org-config))
+
+;; Alternative: Modus themes (built-in from Emacs 28+)
+(use-package modus-themes
+  :defer t
+  :config
+  (setq modus-themes-italic-constructs t
+        modus-themes-bold-constructs t
+        modus-themes-region '(bg-only no-extend)))
+
+;; Solarized theme
+(use-package solarized-theme
+  :defer t
+  :config
+  (setq solarized-use-variable-pitch nil
+        solarized-scale-org-headlines nil))
+
+;; Cyberpunk theme
+(use-package cyberpunk-theme
+  :defer t)
+
+;; Leuven theme
+(use-package leuven-theme
+  :defer t)
+
+;; Theme switching functions
+(defun iz/switch-theme (theme)
+  "Disable all themes and load THEME."
+  (interactive
+   (list
+    (intern (completing-read "Load theme: "
+                             (mapcar 'symbol-name
+                                     (custom-available-themes))))))
+  (mapc #'disable-theme custom-enabled-themes)
+  (load-theme theme t))
+
+(defun iz/disable-all-themes ()
+  "Disable all currently active themes."
+  (interactive)
+  (mapc #'disable-theme custom-enabled-themes))
+
+(bind-key "<f9>" 'iz/switch-theme)
+(bind-key "<f8>" 'iz/disable-all-themes)
+#+end_src
+
+** Mode Line
+
+Modern mode line with icons.
+
+#+begin_src emacs-lisp
+(use-package doom-modeline
+  :init (doom-modeline-mode 1)
+  :config
+  (setq doom-modeline-height 25
+        doom-modeline-bar-width 3
+        doom-modeline-buffer-file-name-style 'truncate-upto-project
+        doom-modeline-icon t
+        doom-modeline-major-mode-icon t
+        doom-modeline-major-mode-color-icon t
+        doom-modeline-buffer-state-icon t
+        doom-modeline-buffer-modification-icon t
+        doom-modeline-minor-modes nil
+        doom-modeline-enable-word-count nil
+        doom-modeline-buffer-encoding nil
+        doom-modeline-indent-info nil
+        doom-modeline-checker-simple-format t
+        doom-modeline-vcs-max-length 12
+        doom-modeline-env-version t
+        doom-modeline-project-detection 'projectile))
+
+;; All the icons (required by doom-modeline)
+(use-package all-the-icons
+  :if (display-graphic-p))
+
+;; Install fonts for icons (run once)
+;; M-x all-the-icons-install-fonts
+#+end_src
+
+* Sane Defaults
+
+Better default settings for modern Emacs.
+
+#+begin_src emacs-lisp
+;; Enable useful commands
+(put 'downcase-region 'disabled nil)
+(put 'upcase-region 'disabled nil)
+(put 'narrow-to-region 'disabled nil)
+(put 'dired-find-alternate-file 'disabled nil)
+
+;; Short answers
+(if (boundp 'use-short-answers)
+    (setq use-short-answers t)
+  (defalias 'yes-or-no-p 'y-or-n-p))
+
+;; Backup and auto-save configuration
+(setq backup-directory-alist `(("." . ,(concat user-emacs-directory "backups")))
+      auto-save-file-name-transforms `((".*" ,(concat user-emacs-directory "auto-save/") t))
+      backup-by-copying t
+      delete-old-versions t
+      kept-new-versions 6
+      kept-old-versions 2
+      version-control t
+      create-lockfiles nil)
+
+;; Create directories if they don't exist
+(make-directory (concat user-emacs-directory "backups") t)
+(make-directory (concat user-emacs-directory "auto-save") t)
+
+;; UTF-8 everywhere
+(set-charset-priority 'unicode)
+(setq locale-coding-system 'utf-8
+      coding-system-for-read 'utf-8
+      coding-system-for-write 'utf-8)
+(set-terminal-coding-system 'utf-8)
+(set-keyboard-coding-system 'utf-8)
+(set-selection-coding-system 'utf-8)
+(prefer-coding-system 'utf-8)
+(setq default-process-coding-system '(utf-8-unix . utf-8-unix))
+
+;; Indentation
+(setq-default indent-tabs-mode nil
+              tab-width 4
+              fill-column 80)
+
+;; Better defaults
+(setq-default indicate-empty-lines t
+              require-final-newline t
+              sentence-end-double-space nil
+              save-interprogram-paste-before-kill t
+              mouse-yank-at-point t
+              scroll-conservatively 101
+              scroll-margin 3
+              scroll-preserve-screen-position t
+              auto-window-vscroll nil
+              fast-but-imprecise-scrolling t)
+
+;; Delete selection mode
+(delete-selection-mode 1)
+
+;; Better unique buffer names
+(require 'uniquify)
+(setq uniquify-buffer-name-style 'forward
+      uniquify-separator "/"
+      uniquify-after-kill-buffer-p t
+      uniquify-ignore-buffers-re "^\\*")
+
+;; Recent files
+(recentf-mode 1)
+(setq recentf-max-saved-items 500
+      recentf-max-menu-items 15
+      recentf-auto-cleanup 'never)
+(add-to-list 'recentf-exclude (concat user-emacs-directory ".*"))
+
+;; Save place in files
+(save-place-mode 1)
+
+;; Auto-revert buffers
+(global-auto-revert-mode 1)
+(setq global-auto-revert-non-file-buffers t
+      auto-revert-verbose nil)
+
+;; Better handling of files with same name
+(setq confirm-kill-processes nil
+      confirm-kill-emacs 'y-or-n-p)
+
+;; Electric pair mode
+(electric-pair-mode 1)
+
+;; Show keystrokes quickly
+(setq echo-keystrokes 0.1)
+
+;; Increase undo limits
+(setq undo-limit 80000000
+      undo-strong-limit 120000000
+      undo-outer-limit 360000000)
+
+;; Native compilation settings (Emacs 28+)
+(when (and (fboundp 'native-comp-available-p)
+           (native-comp-available-p))
+  (setq native-comp-async-report-warnings-errors nil
+        native-comp-deferred-compilation t))
+#+end_src
+
+* Personal Information
+
+#+begin_src emacs-lisp
+(setq user-full-name "Isaac Zhou"
+      user-mail-address "isaaczhou85@gmail.com"
+      calendar-latitude 40.7
+      calendar-longitude -74.0
+      calendar-location-name "New York, NY")
+#+end_src
+
+* Custom File
+
+Keep custom settings separate from init.el.
+
+#+begin_src emacs-lisp
+(setq custom-file (expand-file-name "custom.el" user-emacs-directory))
+(when (file-exists-p custom-file)
+  (load custom-file))
+#+end_src
+
+* Keybindings
+
+** Quick Access
+
+#+begin_src emacs-lisp
+(defun iz/visit-emacs-config ()
+  "Open the Emacs configuration file."
+  (interactive)
+  (find-file (expand-file-name "config.org" user-emacs-directory)))
+
+(global-set-key (kbd "C-c e") 'iz/visit-emacs-config)
+#+end_src
+
+** Window Management
+
+#+begin_src emacs-lisp
+;; Resize windows
+(bind-key "s-C-<left>" 'shrink-window-horizontally)
+(bind-key "s-C-<right>" 'enlarge-window-horizontally)
+(bind-key "s-C-<down>" 'shrink-window)
+(bind-key "s-C-<up>" 'enlarge-window)
+
+;; Split and switch
+(defun iz/vsplit-other-window ()
+  "Split the window vertically and switch to the new window."
+  (interactive)
+  (split-window-vertically)
+  (other-window 1))
+
+(defun iz/hsplit-other-window ()
+  "Split the window horizontally and switch to the new window."
+  (interactive)
+  (split-window-horizontally)
+  (other-window 1))
+
+(bind-key "C-x 2" 'iz/vsplit-other-window)
+(bind-key "C-x 3" 'iz/hsplit-other-window)
+
+;; Winner mode for window configuration undo/redo
+(use-package winner
+  :config
+  (winner-mode 1)
+  :bind (("M-s-<left>" . winner-undo)
+         ("M-s-<right>" . winner-redo)))
+
+;; Transpose frame
+(use-package transpose-frame
+  :bind ("H-t" . transpose-frame))
+#+end_src
+
+* Completion Framework
+
+Modern completion using vertico + orderless + consult + marginalia + embark.
+This is more modern than helm/ivy.
+
+#+begin_src emacs-lisp
+;; Vertico - vertical completion UI
+(use-package vertico
+  :init
+  (vertico-mode)
+  :config
+  (setq vertico-cycle t
+        vertico-count 20))
+
+;; Orderless - flexible matching
+(use-package orderless
+  :config
+  (setq completion-styles '(orderless basic)
+        completion-category-defaults nil
+        completion-category-overrides '((file (styles partial-completion)))))
+
+;; Marginalia - rich annotations
+(use-package marginalia
+  :init
+  (marginalia-mode))
+
+;; Consult - consulting completing-read
+(use-package consult
+  :bind (("C-x b" . consult-buffer)
+         ("C-x 4 b" . consult-buffer-other-window)
+         ("C-x 5 b" . consult-buffer-other-frame)
+         ("C-x r b" . consult-bookmark)
+         ("M-y" . consult-yank-pop)
+         ("M-g g" . consult-goto-line)
+         ("M-g M-g" . consult-goto-line)
+         ("M-g o" . consult-outline)
+         ("M-g m" . consult-mark)
+         ("M-g k" . consult-global-mark)
+         ("M-g i" . consult-imenu)
+         ("M-g I" . consult-imenu-multi)
+         ("M-s d" . consult-find)
+         ("M-s D" . consult-locate)
+         ("M-s g" . consult-grep)
+         ("M-s G" . consult-git-grep)
+         ("M-s r" . consult-ripgrep)
+         ("M-s l" . consult-line)
+         ("M-s L" . consult-line-multi)
+         ("M-s m" . consult-multi-occur)
+         ("M-s k" . consult-keep-lines)
+         ("M-s u" . consult-focus-lines)
+         ("C-x C-r" . consult-recent-file))
+  :config
+  (setq consult-narrow-key "<"
+        consult-line-numbers-widen t
+        consult-async-min-input 2
+        consult-async-refresh-delay 0.15
+        consult-async-input-throttle 0.2
+        consult-async-input-debounce 0.1))
+
+;; Embark - minibuffer actions
+(use-package embark
+  :bind (("C-." . embark-act)
+         ("C-;" . embark-dwim)
+         ("C-h B" . embark-bindings))
+  :config
+  (setq prefix-help-command #'embark-prefix-help-command))
+
+(use-package embark-consult
+  :after (embark consult)
+  :hook (embark-collect-mode . consult-preview-at-point-mode))
+
+;; Corfu - in-buffer completion
+(use-package corfu
+  :custom
+  (corfu-cycle t)
+  (corfu-auto t)
+  (corfu-auto-delay 0.1)
+  (corfu-auto-prefix 2)
+  (corfu-quit-at-boundary 'separator)
+  (corfu-quit-no-match 'separator)
+  (corfu-preview-current nil)
+  (corfu-preselect 'prompt)
+  (corfu-on-exact-match nil)
+  (corfu-scroll-margin 5)
+  :init
+  (global-corfu-mode)
+  :bind (:map corfu-map
+              ("TAB" . corfu-next)
+              ([tab] . corfu-next)
+              ("S-TAB" . corfu-previous)
+              ([backtab] . corfu-previous)))
+
+;; Cape - completion-at-point extensions
+(use-package cape
+  :init
+  (add-to-list 'completion-at-point-functions #'cape-dabbrev)
+  (add-to-list 'completion-at-point-functions #'cape-file)
+  (add-to-list 'completion-at-point-functions #'cape-keyword))
+#+end_src
+
+If you prefer to keep Helm instead, uncomment this section and comment out the vertico section above:
+
+#+begin_src emacs-lisp :tangle no
+;; Helm - alternative completion framework
+(use-package helm
+  :diminish helm-mode
+  :init
+  (require 'helm-config)
+  (helm-mode 1)
+  :config
+  (setq helm-split-window-inside-p t
+        helm-move-to-line-cycle-in-source t
+        helm-ff-search-library-in-sexp t
+        helm-scroll-amount 8
+        helm-ff-file-name-history-use-recentf t
+        helm-M-x-fuzzy-match t
+        helm-buffers-fuzzy-matching t
+        helm-recentf-fuzzy-match t)
+  :bind (("M-x" . helm-M-x)
+         ("C-x C-f" . helm-find-files)
+         ("C-x b" . helm-mini)
+         ("C-x C-r" . helm-recentf)
+         ("M-y" . helm-show-kill-ring)
+         ("C-c h" . helm-command-prefix)))
+
+(use-package helm-swoop
+  :after helm
+  :bind ("C-s" . helm-swoop))
+#+end_src
+
+* Which-key
+
+Show available keybindings in popup.
+
+#+begin_src emacs-lisp
+(use-package which-key
+  :diminish which-key-mode
+  :config
+  (which-key-mode)
+  (setq which-key-idle-delay 0.3
+        which-key-popup-type 'side-window
+        which-key-side-window-location 'bottom
+        which-key-side-window-max-height 0.25
+        which-key-sort-order 'which-key-key-order-alpha))
+#+end_src
+
+* Project Management
+
+#+begin_src emacs-lisp
+(use-package projectile
+  :diminish projectile-mode
+  :init
+  (projectile-mode +1)
+  :bind-keymap
+  ("C-c p" . projectile-command-map)
+  :config
+  (setq projectile-completion-system 'default
+        projectile-enable-caching t
+        projectile-indexing-method 'hybrid
+        projectile-sort-order 'recentf
+        projectile-switch-project-action #'projectile-dired))
+#+end_src
+
+* Version Control
+
+** Magit
+
+#+begin_src emacs-lisp
+(use-package magit
+  :bind (("C-x g" . magit-status)
+         ("C-x M-g" . magit-dispatch))
+  :config
+  (setq magit-display-buffer-function
+        #'magit-display-buffer-same-window-except-diff-v1))
+
+;; Git gutter - show changes in fringe
+(use-package git-gutter
+  :diminish git-gutter-mode
+  :config
+  (global-git-gutter-mode +1)
+  (setq git-gutter:update-interval 0.5))
+
+;; Git time machine
+(use-package git-timemachine
+  :bind ("C-x v t" . git-timemachine))
+#+end_src
+
+* Org Mode
+
+Modern org-mode configuration for Emacs 29+.
+
+#+begin_src emacs-lisp
+(use-package org
+  :pin org
+  :config
+  ;; Basic settings
+  (setq org-directory "~/Dropbox/org"
+        org-default-notes-file (concat org-directory "/notes.org")
+        org-agenda-files (list org-directory))
+
+  ;; Appearance
+  (setq org-hide-emphasis-markers t
+        org-pretty-entities t
+        org-startup-indented t
+        org-adapt-indentation t
+        org-startup-with-inline-images t
+        org-image-actual-width '(300)
+        org-fontify-done-headline t
+        org-fontify-quote-and-verse-blocks t
+        org-fontify-whole-heading-line t
+        org-ellipsis " ▾"
+        org-tags-column 0)
+
+  ;; Speed commands
+  (setq org-use-speed-commands t)
+
+  ;; Source block settings
+  (setq org-src-fontify-natively t
+        org-src-tab-acts-natively t
+        org-src-window-setup 'current-window
+        org-src-strip-leading-and-trailing-blank-lines t
+        org-src-preserve-indentation t
+        org-edit-src-content-indentation 0
+        org-confirm-babel-evaluate nil)
+
+  ;; LaTeX export settings
+  (setq org-latex-pdf-process
+        '("latexmk -pdf -interaction=nonstopmode -output-directory=%o %f"))
+
+  ;; Highlight LaTeX
+  (setq org-highlight-latex-and-related '(latex script entities))
+
+  ;; Tag alignment
+  (setq org-tags-column 45)
+
+  ;; Keybindings
+  (bind-key "C-c l" 'org-store-link)
+  (bind-key "C-c a" 'org-agenda)
+  (bind-key "C-c c" 'org-capture))
+
+;; Babel languages
+(org-babel-do-load-languages
+ 'org-babel-load-languages
+ '((emacs-lisp . t)
+   (python . t)
+   (shell . t)
+   (C . t)
+   (js . t)
+   (sql . t)
+   (sqlite . t)
+   (latex . t)))
+
+;; Modern org bullets
+(use-package org-modern
+  :hook (org-mode . org-modern-mode)
+  :config
+  (setq org-modern-star 'replace
+        org-modern-table-vertical 1
+        org-modern-table-horizontal 0.2
+        org-modern-list '((43 . "➤")
+                         (45 . "–")
+                         (42 . "•"))
+        org-modern-block-name t
+        org-modern-block-fringe t
+        org-modern-keyword t
+        org-modern-checkbox t
+        org-modern-todo t
+        org-modern-tag t
+        org-modern-timestamp t))
+
+;; Alternative: org-bullets (simpler)
+(use-package org-bullets
+  :disabled
+  :hook (org-mode . org-bullets-mode))
+
+;; Org appear - show emphasis markers when cursor is on them
+(use-package org-appear
+  :hook (org-mode . org-appear-mode)
+  :config
+  (setq org-appear-autolinks t
+        org-appear-autosubmarkers t
+        org-appear-autoentities t
+        org-appear-autokeywords t))
+
+;; Org-roam for note-taking (optional)
+(use-package org-roam
+  :disabled
+  :custom
+  (org-roam-directory (file-truename "~/Dropbox/org-roam"))
+  :bind (("C-c n l" . org-roam-buffer-toggle)
+         ("C-c n f" . org-roam-node-find)
+         ("C-c n g" . org-roam-graph)
+         ("C-c n i" . org-roam-node-insert)
+         ("C-c n c" . org-roam-capture))
+  :config
+  (org-roam-db-autosync-mode))
+#+end_src
+
+* Programming
+
+** General
+
+#+begin_src emacs-lisp
+;; Rainbow delimiters
+(use-package rainbow-delimiters
+  :hook (prog-mode . rainbow-delimiters-mode))
+
+;; Rainbow mode - colorize color names
+(use-package rainbow-mode
+  :diminish rainbow-mode
+  :hook (prog-mode . rainbow-mode))
+
+;; Highlight TODO keywords
+(use-package hl-todo
+  :config
+  (global-hl-todo-mode))
+
+;; Pretty symbols
+(global-prettify-symbols-mode 1)
+
+;; Smartparens
+(use-package smartparens
+  :diminish smartparens-mode
+  :config
+  (require 'smartparens-config)
+  (smartparens-global-mode 1)
+  (show-smartparens-global-mode 1))
+
+;; Comment/uncomment easily
+(use-package evil-nerd-commenter
+  :bind ("M-;" . evilnc-comment-or-uncomment-lines))
+#+end_src
+
+** LSP Support
+
+Modern LSP configuration with eglot (built-in from Emacs 29).
+
+#+begin_src emacs-lisp
+;; Eglot - built-in LSP client (Emacs 29+)
+(use-package eglot
+  :commands eglot
+  :hook ((python-mode . eglot-ensure)
+         (js-mode . eglot-ensure)
+         (typescript-mode . eglot-ensure)
+         (rust-mode . eglot-ensure)
+         (c-mode . eglot-ensure)
+         (c++-mode . eglot-ensure))
+  :config
+  (setq eglot-autoshutdown t
+        eglot-sync-connect 1
+        eglot-connect-timeout 10
+        eglot-events-buffer-size 0))
+
+;; Alternative: LSP-mode (more feature-rich but heavier)
+(use-package lsp-mode
+  :disabled
+  :commands (lsp lsp-deferred)
+  :hook ((python-mode . lsp-deferred)
+         (js-mode . lsp-deferred)
+         (typescript-mode . lsp-deferred)
+         (lsp-mode . lsp-enable-which-key-integration))
+  :config
+  (setq lsp-keymap-prefix "C-c l"
+        lsp-headerline-breadcrumb-enable nil
+        lsp-modeline-diagnostics-enable t
+        lsp-completion-provider :none))
+
+(use-package lsp-ui
+  :disabled
+  :after lsp-mode
+  :commands lsp-ui-mode)
+#+end_src
+
+** Syntax Checking
+
+#+begin_src emacs-lisp
+(use-package flycheck
+  :diminish flycheck-mode
+  :init (global-flycheck-mode)
+  :config
+  (setq flycheck-check-syntax-automatically '(save mode-enabled)
+        flycheck-display-errors-delay 0.25))
+#+end_src
+
+** Tree-sitter
+
+Modern syntax highlighting (Emacs 29+).
+
+#+begin_src emacs-lisp
+(when (and (fboundp 'treesit-available-p)
+           (treesit-available-p))
+  (setq treesit-language-source-alist
+        '((bash "https://github.com/tree-sitter/tree-sitter-bash")
+          (cmake "https://github.com/uyha/tree-sitter-cmake")
+          (css "https://github.com/tree-sitter/tree-sitter-css")
+          (elisp "https://github.com/Wilfred/tree-sitter-elisp")
+          (go "https://github.com/tree-sitter/tree-sitter-go")
+          (html "https://github.com/tree-sitter/tree-sitter-html")
+          (javascript "https://github.com/tree-sitter/tree-sitter-javascript" "master" "src")
+          (json "https://github.com/tree-sitter/tree-sitter-json")
+          (make "https://github.com/alemuller/tree-sitter-make")
+          (markdown "https://github.com/ikatyang/tree-sitter-markdown")
+          (python "https://github.com/tree-sitter/tree-sitter-python")
+          (toml "https://github.com/tree-sitter/tree-sitter-toml")
+          (tsx "https://github.com/tree-sitter/tree-sitter-typescript" "master" "tsx/src")
+          (typescript "https://github.com/tree-sitter/tree-sitter-typescript" "master" "typescript/src")
+          (yaml "https://github.com/ikatyang/tree-sitter-yaml")))
+
+  ;; Use tree-sitter modes when available
+  (setq major-mode-remap-alist
+        '((python-mode . python-ts-mode)
+          (javascript-mode . js-ts-mode)
+          (js-mode . js-ts-mode)
+          (typescript-mode . typescript-ts-mode)
+          (json-mode . json-ts-mode)
+          (css-mode . css-ts-mode)
+          (yaml-mode . yaml-ts-mode))))
+#+end_src
+
+** Python
+
+#+begin_src emacs-lisp
+(use-package python-mode
+  :mode "\\.py\\'"
+  :interpreter "python"
+  :config
+  (setq python-indent-guess-indent-offset t
+        python-indent-guess-indent-offset-verbose nil))
+
+;; Virtual environment management
+(use-package pyvenv
+  :config
+  (setenv "WORKON_HOME" "~/.virtualenvs")
+  (pyvenv-mode 1))
+
+;; Black formatter
+(use-package blacken
+  :hook (python-mode . blacken-mode)
+  :config
+  (setq blacken-line-length 88))
+
+;; Jupyter notebooks
+(use-package jupyter
+  :defer t)
+#+end_src
+
+** JavaScript/TypeScript
+
+#+begin_src emacs-lisp
+(use-package js2-mode
+  :mode "\\.js\\'"
+  :interpreter "node"
+  :config
+  (setq js2-basic-offset 2
+        js2-bounce-indent-p nil
+        js2-mode-show-parse-errors nil
+        js2-mode-show-strict-warnings nil))
+
+(use-package typescript-mode
+  :mode "\\.ts\\'"
+  :config
+  (setq typescript-indent-level 2))
+
+(use-package prettier-js
+  :hook ((js-mode . prettier-js-mode)
+         (js2-mode . prettier-js-mode)
+         (typescript-mode . prettier-js-mode)))
+#+end_src
+
+** Web Development
+
+#+begin_src emacs-lisp
+(use-package web-mode
+  :mode (("\\.html?\\'" . web-mode)
+         ("\\.jsx?\\'" . web-mode)
+         ("\\.tsx?\\'" . web-mode)
+         ("\\.vue\\'" . web-mode))
+  :config
+  (setq web-mode-markup-indent-offset 2
+        web-mode-css-indent-offset 2
+        web-mode-code-indent-offset 2
+        web-mode-enable-auto-pairing t
+        web-mode-enable-auto-closing t
+        web-mode-enable-current-element-highlight t))
+
+(use-package emmet-mode
+  :hook ((html-mode . emmet-mode)
+         (css-mode . emmet-mode)
+         (web-mode . emmet-mode)))
+#+end_src
+
+** Markdown
+
+#+begin_src emacs-lisp
+(use-package markdown-mode
+  :mode (("\\.md\\'" . markdown-mode)
+         ("\\.markdown\\'" . markdown-mode))
+  :config
+  (setq markdown-command "pandoc"
+        markdown-fontify-code-blocks-natively t))
+#+end_src
+
+** C/C++
+
+#+begin_src emacs-lisp
+(defun iz/c-mode-hook ()
+  "Custom C/C++ mode settings."
+  (setq c-basic-offset 4)
+  (c-set-offset 'substatement-open 0)
+  (c-set-offset 'case-label 4))
+
+(add-hook 'c-mode-hook 'iz/c-mode-hook)
+(add-hook 'c++-mode-hook 'iz/c-mode-hook)
+(add-hook 'java-mode-hook 'iz/c-mode-hook)
+#+end_src
+
+** Rust
+
+#+begin_src emacs-lisp
+(use-package rust-mode
+  :mode "\\.rs\\'"
+  :config
+  (setq rust-format-on-save t))
+
+(use-package cargo
+  :hook (rust-mode . cargo-minor-mode))
+#+end_src
+
+** Lisp/Scheme
+
+#+begin_src emacs-lisp
+;; SLIME for Common Lisp
+(use-package slime
+  :defer t
+  :config
+  (setq inferior-lisp-program "sbcl")
+  (slime-setup '(slime-fancy slime-company)))
+
+;; Racket
+(use-package racket-mode
+  :mode "\\.rkt\\'"
+  :config
+  (setq racket-program "racket"))
+
+;; Geiser for Scheme
+(use-package geiser
+  :defer t)
+
+(use-package geiser-guile
+  :after geiser)
+#+end_src
+
+** YAML
+
+#+begin_src emacs-lisp
+(use-package yaml-mode
+  :mode "\\.ya?ml\\'")
+#+end_src
+
+** Docker
+
+#+begin_src emacs-lisp
+(use-package dockerfile-mode
+  :mode "Dockerfile\\'")
+#+end_src
+
+* Useful Packages
+
+** Multiple Cursors
+
+#+begin_src emacs-lisp
+(use-package multiple-cursors
+  :bind (("C->" . mc/mark-next-like-this)
+         ("C-<" . mc/mark-previous-like-this)
+         ("C-c C-<" . mc/mark-all-like-this)
+         ("C-S-c C-S-c" . mc/edit-lines)))
+#+end_src
+
+** Expand Region
+
+#+begin_src emacs-lisp
+(use-package expand-region
+  :bind ("C-=" . er/expand-region))
+#+end_src
+
+** Avy - Jump to text
+
+#+begin_src emacs-lisp
+(use-package avy
+  :bind (("C-:" . avy-goto-char)
+         ("C-'" . avy-goto-char-2)
+         ("M-g f" . avy-goto-line)
+         ("M-g w" . avy-goto-word-1)))
+#+end_src
+
+** Undo Tree
+
+#+begin_src emacs-lisp
+(use-package undo-tree
+  :diminish undo-tree-mode
+  :config
+  (global-undo-tree-mode)
+  (setq undo-tree-auto-save-history t
+        undo-tree-history-directory-alist
+        `(("." . ,(concat user-emacs-directory "undo-tree-history")))))
+
+(make-directory (concat user-emacs-directory "undo-tree-history") t)
+#+end_src
+
+** Yasnippet
+
+#+begin_src emacs-lisp
+(use-package yasnippet
+  :diminish yas-minor-mode
+  :config
+  (setq yas-snippet-dirs (list (concat user-emacs-directory "snippets")))
+  (yas-global-mode 1))
+
+(use-package yasnippet-snippets
+  :after yasnippet)
+#+end_src
+
+** Crux - Useful functions
+
+#+begin_src emacs-lisp
+(use-package crux
+  :bind (("C-c o" . crux-open-with)
+         ("C-c u" . crux-view-url)
+         ("C-a" . crux-move-beginning-of-line)
+         ("C-c d" . crux-duplicate-current-line-or-region)
+         ("C-c M-d" . crux-duplicate-and-comment-current-line-or-region)
+         ("C-c D" . crux-delete-file-and-buffer)
+         ("C-c r" . crux-rename-file-and-buffer)))
+#+end_src
+
+** Helpful - Better help
+
+#+begin_src emacs-lisp
+(use-package helpful
+  :bind (("C-h f" . helpful-callable)
+         ("C-h v" . helpful-variable)
+         ("C-h k" . helpful-key)
+         ("C-h x" . helpful-command)
+         ("C-c C-d" . helpful-at-point)))
+#+end_src
+
+** PDF Tools
+
+#+begin_src emacs-lisp
+(use-package pdf-tools
+  :mode ("\\.pdf\\'" . pdf-view-mode)
+  :config
+  (pdf-tools-install :no-query)
+  (setq pdf-view-display-size 'fit-page
+        pdf-view-resize-factor 1.1))
+#+end_src
+
+** Dired Enhancements
+
+#+begin_src emacs-lisp
+(use-package dired
+  :ensure nil
+  :commands (dired dired-jump)
+  :bind (("C-x C-j" . dired-jump))
+  :config
+  (setq dired-listing-switches "-agho --group-directories-first"
+        dired-dwim-target t
+        dired-recursive-copies 'always
+        dired-recursive-deletes 'always
+        delete-by-moving-to-trash t))
+
+(use-package dired-single
+  :after dired)
+
+(use-package all-the-icons-dired
+  :if (display-graphic-p)
+  :hook (dired-mode . all-the-icons-dired-mode))
+
+(use-package dired-hide-dotfiles
+  :hook (dired-mode . dired-hide-dotfiles-mode)
+  :bind (:map dired-mode-map
+              ("." . dired-hide-dotfiles-mode)))
+#+end_src
+
+** Vterm - Better terminal
+
+#+begin_src emacs-lisp
+(use-package vterm
+  :commands vterm
+  :config
+  (setq vterm-max-scrollback 10000))
+#+end_src
+
+** Restclient
+
+#+begin_src emacs-lisp
+(use-package restclient
+  :mode ("\\.http\\'" . restclient-mode))
+#+end_src
+
+** Dashboard
+
+#+begin_src emacs-lisp
+(use-package dashboard
+  :config
+  (dashboard-setup-startup-hook)
+  (setq dashboard-startup-banner 'logo
+        dashboard-center-content t
+        dashboard-set-heading-icons t
+        dashboard-set-file-icons t
+        dashboard-items '((recents . 10)
+                         (projects . 10)
+                         (bookmarks . 5)
+                         (agenda . 5))))
+#+end_src
+
+* Server
+
+Start Emacs server for emacsclient.
+
+#+begin_src emacs-lisp
+(use-package server
+  :ensure nil
+  :hook (after-init . server-start))
+#+end_src
+
+* Performance Monitoring
+
+#+begin_src emacs-lisp
+;; Use-package statistics
+;; Run: M-x use-package-report
+
+;; Emacs startup time
+(defun iz/display-startup-time ()
+  "Display Emacs startup time."
+  (message "Emacs loaded in %s with %d garbage collections."
+           (format "%.2f seconds"
+                   (float-time
+                    (time-subtract after-init-time before-init-time)))
+           gcs-done))
+
+(add-hook 'emacs-startup-hook #'iz/display-startup-time)
+#+end_src
+
+* Computer-Specific Settings
+
+Load computer-specific settings based on hostname.
+
+#+begin_src emacs-lisp
+(require 'subr-x)
+
+(defvar iz/user-settings-dir
+  (concat user-emacs-directory
+          "users/"
+          (string-trim (shell-command-to-string "hostname -s")))
+  "Directory with user-specific Emacs settings.")
+
+(when (file-exists-p iz/user-settings-dir)
+  (add-to-list 'load-path iz/user-settings-dir)
+  (mapc #'load (directory-files iz/user-settings-dir nil "^[^#].*\\.el$")))
+#+end_src
+
+* Blogging
+
+** Ox-Hugo
+
+#+begin_src emacs-lisp
+(use-package ox-hugo
+  :after ox
+  :config
+  (setq org-hugo-base-dir "~/Dropbox/BlogHugo"))
+
+;; Quick access to blog
+(defun iz/visit-blog ()
+  "Open blog directory."
+  (interactive)
+  (find-file "~/Dropbox/BlogHugo"))
+
+(global-set-key (kbd "C-c b") 'iz/visit-blog)
+#+end_src
+
+* Miscellaneous
+
+** Display Time and Battery
+
+#+begin_src emacs-lisp
+(setq display-time-default-load-average nil
+      battery-mode-line-format "[%b%p%% %t]")
+
+;; Optionally enable
+;; (display-time-mode 1)
+;; (display-battery-mode 1)
+#+end_src
+
+** Smooth Scrolling
+
+#+begin_src emacs-lisp
+(setq scroll-step 1
+      scroll-conservatively 10000
+      scroll-preserve-screen-position t
+      auto-window-vscroll nil
+      mouse-wheel-scroll-amount '(1 ((shift) . 1))
+      mouse-wheel-progressive-speed nil
+      mouse-wheel-follow-mouse t)
+#+end_src
+
+** macOS Specific
+
+#+begin_src emacs-lisp
+(when (eq system-type 'darwin)
+  ;; Use Command as Meta
+  (setq mac-command-modifier 'meta
+        mac-option-modifier 'super
+        mac-control-modifier 'control
+        mac-right-command-modifier 'super
+        mac-right-option-modifier 'none)
+
+  ;; Use mdfind for locate
+  (setq locate-command "mdfind")
+
+  ;; Exec path from shell
+  (use-package exec-path-from-shell
+    :config
+    (exec-path-from-shell-initialize)))
+#+end_src
+
+** Page Break Lines
+
+#+begin_src emacs-lisp
+(use-package page-break-lines
+  :diminish page-break-lines-mode
+  :config
+  (global-page-break-lines-mode))
+#+end_src
+
+** Olivetti - Distraction-free writing
+
+#+begin_src emacs-lisp
+(use-package olivetti
+  :commands olivetti-mode
+  :bind ("s-<f6>" . olivetti-mode)
+  :config
+  (setq olivetti-body-width 100))
+#+end_src
+
+* Footer
+
+#+begin_src emacs-lisp
+(provide 'config)
+;;; config.el ends here
+#+end_src

@@ -1,6 +1,220 @@
-#+TITLE: Isaac Emacs Configuration
+#+TITLE: Emacs Configuration
 #+AUTHOR: Isaac Zhou
 
-Here's my Emacs setup that I use on the daily.
+* About
 
-The configuration depends on Org mode. [[file:init.el][init.el]] sets up a few initial GUI settings, bootstraps [[https://github.com/jwiegley/use-package][use-package]], and loads [[file:config.org][config.org]], which is where the majority of the configuration magic happens.
+This is a modern, literate Emacs configuration using org-mode. All configuration is contained in =config.org=, which is loaded automatically by =init.el= at startup.
+
+* Features
+
+** Modern Stack (2025)
+
+- *Completion*: Vertico + Orderless + Consult + Marginalia + Embark + Corfu
+- *LSP*: Eglot (built-in from Emacs 29) with optional LSP-mode
+- *Tree-sitter*: Modern syntax highlighting for Emacs 29+
+- *Themes*: Doom themes, Modus, Solarized, Cyberpunk, Leuven
+- *Mode Line*: doom-modeline with all-the-icons
+- *Project Management*: Projectile
+- *Version Control*: Magit + git-gutter + git-timemachine
+- *Org Mode*: Modern org configuration with org-modern, org-appear
+
+** Performance Optimizations
+
+- Optimized garbage collection
+- File handler reduction during startup
+- Native compilation support (Emacs 28+)
+- Deferred package loading
+
+** Programming Languages
+
+- Python (with eglot, pyvenv, blacken, jupyter)
+- JavaScript/TypeScript (js2-mode, typescript-mode, prettier)
+- Web Development (web-mode, emmet-mode)
+- C/C++/Java
+- Rust (rust-mode, cargo)
+- Lisp/Scheme (SLIME, Racket, Geiser)
+- Markdown, YAML, Docker, and more
+
+** Useful Packages
+
+- Multiple cursors
+- Expand region
+- Avy (jump to text)
+- Undo tree
+- Yasnippet
+- Crux (useful functions)
+- Helpful (better help system)
+- PDF tools
+- Vterm (terminal emulator)
+- Restclient
+- Dashboard
+
+* Installation
+
+** Requirements
+
+- Emacs 28+ (29+ recommended for tree-sitter and eglot)
+- Git
+- Font: Fira Code, JetBrains Mono, Cascadia Code, or DejaVu Sans Mono
+
+** Optional Dependencies
+
+For full functionality, install these system packages:
+
+#+begin_src sh
+# macOS
+brew install ripgrep fd pandoc latexmk sbcl
+brew install --cask emacs
+
+# Ubuntu/Debian
+sudo apt install ripgrep fd-find pandoc latexmk sbcl
+#+end_src
+
+** First-Time Setup
+
+1. Clone or sync this repository to =~/.emacs.d/=
+2. Start Emacs
+3. Wait for packages to install automatically
+4. Run =M-x all-the-icons-install-fonts= (if using GUI Emacs)
+5. Restart Emacs
+
+* Usage
+
+** Quick Access
+
+- =C-c e= - Open config.org
+- =C-c b= - Open blog directory
+- =F9= - Switch theme
+- =F8= - Disable all themes
+
+** Completion
+
+- =C-x b= - Switch buffers (consult-buffer)
+- =C-x C-r= - Recent files (consult-recent-file)
+- =M-s l= - Search lines (consult-line)
+- =M-s g= - Grep (consult-grep)
+- =M-s r= - Ripgrep (consult-ripgrep)
+
+** Window Management
+
+- =C-x 2= - Split vertically and switch
+- =C-x 3= - Split horizontally and switch
+- =M-s-<left>= / =M-s-<right>= - Winner undo/redo
+
+** Project Management
+
+- =C-c p p= - Switch project
+- =C-c p f= - Find file in project
+- =C-c p s g= - Grep in project
+
+** Version Control
+
+- =C-x g= - Magit status
+- =C-x v t= - Git time machine
+
+** Programming
+
+- =M-.= - Go to definition (eglot/LSP)
+- =M-,= - Go back
+- =C-c C-d= - Show documentation
+- =M-;= - Comment/uncomment
+
+* Customization
+
+** Personal Settings
+
+Create computer-specific settings in:
+=~/.emacs.d/users/$(hostname)/=
+
+Any =.el= files in this directory will be loaded automatically.
+
+** Custom Variables
+
+Custom variables are stored in =custom.el= to keep =init.el= clean.
+
+** Disabling Features
+
+To disable features, open =config.org= and set =:tangle no= on the relevant source block, or add =:disabled= to the use-package declaration.
+
+Example:
+#+begin_src emacs-lisp
+(use-package org-modern
+  :disabled  ; Add this line to disable
+  :hook (org-mode . org-modern-mode))
+#+end_src
+
+* Switching from Old Configuration
+
+Your old configuration has been backed up. The new configuration:
+
+- Uses modern completion framework (Vertico instead of Helm)
+- Uses Eglot instead of old Python IDE setup
+- Uses doom-modeline instead of powerline
+- Uses modern org-mode packages
+- Consolidates everything into single config.org file
+- Removes deprecated functions and packages
+
+If you prefer Helm, uncomment the Helm section in config.org and comment out the Vertico section.
+
+* Performance
+
+Check startup time with:
+=M-x emacs-init-time=
+
+View package statistics:
+=M-x use-package-report=
+
+* Troubleshooting
+
+** Packages not installing
+
+Run: =M-x package-refresh-contents=
+
+** LSP not working
+
+Install language servers:
+#+begin_src sh
+# Python
+pip install python-lsp-server
+
+# JavaScript/TypeScript
+npm install -g typescript typescript-language-server
+
+# Rust
+rustup component add rust-analyzer
+#+end_src
+
+** Fonts not displaying correctly
+
+Run: =M-x all-the-icons-install-fonts=
+
+** Config changes not taking effect
+
+Reload config.org:
+1. Open config.org
+2. =C-c C-v t= (org-babel-tangle)
+3. Restart Emacs
+
+Or simply restart Emacs - it will re-tangle config.org automatically.
+
+* Updates
+
+This configuration was last updated: *2025*
+
+To update packages:
+=M-x package-list-packages= then =U x=
+
+* License
+
+This configuration is free to use and modify.
+
+* Credits
+
+Original configuration by Isaac Zhou (2017)
+Updated to modern standards (2025)
+
+Inspired by:
+- [[https://github.com/magnars/.emacs.d][Magnars Sveen]]
+- [[https://github.com/sachac/.emacs.d][Sacha Chua]]
+- [[https://github.com/doomemacs/doomemacs][Doom Emacs]]
+- [[https://github.com/hlissner/.emacs.d][Henrik Lissner]]

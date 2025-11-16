@@ -1,43 +1,69 @@
+;;; init.el --- Emacs initialization file -*- lexical-binding: t; -*-
 
-(setq gc-cons-threshold 400000000)
+;;; Commentary:
+;; Modern Emacs configuration that loads from config.org
 
-;;; Begin initialization
-;; Turn off mouse interface early in startup to avoid momentary display
-(when window-system
-  (menu-bar-mode -1)
-  (tool-bar-mode -1)
-  (scroll-bar-mode -1)
-  (tooltip-mode -1))
+;;; Code:
 
-(setq inhibit-startup-message t)
-(setq initial-scratch-message "")
+;; Increase garbage collection threshold for faster startup
+(setq gc-cons-threshold most-positive-fixnum
+      gc-cons-percentage 0.6)
 
-;;; Set up package
+;; Reduce file handler overhead during startup
+(defvar default-file-name-handler-alist file-name-handler-alist)
+(setq file-name-handler-alist nil)
+
+;; Disable unnecessary UI elements early
+(setq inhibit-startup-message t
+      inhibit-startup-echo-area-message t)
+
+(when (fboundp 'tool-bar-mode) (tool-bar-mode -1))
+(when (fboundp 'scroll-bar-mode) (scroll-bar-mode -1))
+(when (fboundp 'menu-bar-mode) (menu-bar-mode -1))
+(when (fboundp 'tooltip-mode) (tooltip-mode -1))
+
+;; Set up package archives
 (require 'package)
-(add-to-list 'package-archives
-             '("melpa" . "http://melpa.org/packages/") t)
-(add-to-list 'package-archives '("org" . "http://orgmode.org/elpa/") t)
-(when (boundp 'package-pinned-packages)
-  (setq package-pinned-packages
-        '((org-plus-contrib . "org"))))
+(setq package-archives
+      '(("melpa" . "https://melpa.org/packages/")
+        ("gnu" . "https://elpa.gnu.org/packages/")
+        ("nongnu" . "https://elpa.nongnu.org/nongnu/")
+        ("org" . "https://orgmode.org/elpa/")))
+
 (package-initialize)
 
-;;; Bootstrap use-package
-;; Install use-package if it's not already installed.
-;; use-package is used to configure the rest of the packages.
+;; Bootstrap use-package
 (unless (package-installed-p 'use-package)
   (package-refresh-contents)
   (package-install 'use-package))
 
-;; From use-package README
 (eval-when-compile
   (require 'use-package))
-(require 'diminish)                ;; if you use :diminish
+
+;; Install essential packages for org-babel
+(unless (package-installed-p 'diminish)
+  (package-install 'diminish))
+
+(unless (package-installed-p 'bind-key)
+  (package-install 'bind-key))
+
+(require 'diminish)
 (require 'bind-key)
-;; (setq use-package-verbose t)
-(server-start)
 
-;;; Load the config
-(org-babel-load-file (concat user-emacs-directory "config.org"))
+;; Load the configuration from config.org
+(require 'org)
+(org-babel-load-file (expand-file-name "config.org" user-emacs-directory))
 
-(setq gc-cons-threshold 800000)
+;; Restore file handler alist
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (setq file-name-handler-alist default-file-name-handler-alist)))
+
+;; Reset GC threshold after startup
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (setq gc-cons-threshold (* 100 1024 1024)
+                  gc-cons-percentage 0.1)))
+
+(provide 'init)
+;;; init.el ends here
